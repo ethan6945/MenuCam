@@ -1,0 +1,35 @@
+name: Publish MenuCam 1.6.1
+on:
+  push:
+    branches: [publish/v1.6.1]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    if: github.repository == 'ethan6945/MenuCam'
+    steps:
+      - name: Verify and publish existing build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ethan6945/MenuCam
+        run: |
+          set -euo pipefail
+          commit=76c3e977f946ca9773fe02ede3e7dd2f5700cc74
+          file=MenuCam-1.6.1-macOS-arm64.zip
+          for asset in "$file" SHA256SUMS.txt; do
+            gh api -H "Accept: application/vnd.github.raw+json" "repos/$GH_REPO/contents/$asset?ref=$commit" > "$asset"
+          done
+          echo "fd01032a2107f3921ce6a3c373d0131a7444b492a087cde4ceb92c3add52748d  $file" | sha256sum -c -
+          sha256sum -c SHA256SUMS.txt
+          cat > notes.md <<'EOF'
+          MenuCam 1.6.1 for Apple Silicon Macs running macOS 13 or later.
+
+          - Adjust framing with the Mac preview and macOS Video menu. Center Stage is off and focus is left to the camera.
+          - Prefer higher supported resolutions and increase recording bitrate. The M4 MacBook Air built-in camera records at 1080p.
+          - The menu bar icon hides when recording starts and stays hidden after saving. Reopen MenuCam to restore controls.
+          - Use localhost or Tailscale control links and safely quit from the authenticated web interface.
+
+          Download MenuCam-1.6.1-macOS-arm64.zip and verify it with SHA256SUMS.txt. The app is ad-hoc signed and not notarized. [Setup and usage](https://github.com/ethan6945/MenuCam/blob/v1.6.1/README.md).
+          EOF
+          gh release create v1.6.1 "$file" SHA256SUMS.txt --target "$commit" --title "MenuCam 1.6.1" --notes-file notes.md --latest
