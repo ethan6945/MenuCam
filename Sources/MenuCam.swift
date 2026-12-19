@@ -102,21 +102,21 @@ final class Recorder: NSObject, ObservableObject, @unchecked Sendable {
                 var problem: String?
                 do {
                     guard granted, let camera = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .unspecified)
-                    else { throw NSError(domain: "MenuCam", code: 7, userInfo: [NSLocalizedDescriptionKey: "请检查内置摄像头和相机访问权限。"]) }
+                    else { throw NSError(domain: "MenuCam", code: 7, userInfo: [NSLocalizedDescriptionKey: "Check your built-in camera and allow camera access in System Settings."]) }
                     let input = try AVCaptureDeviceInput(device: camera)
-                    guard preview.canAddInput(input) else { throw NSError(domain: "MenuCam", code: 8, userInfo: [NSLocalizedDescriptionKey: "无法使用摄像头。"]) }
+                    guard preview.canAddInput(input) else { throw NSError(domain: "MenuCam", code: 8, userInfo: [NSLocalizedDescriptionKey: "The camera is unavailable."]) }
                     preview.beginConfiguration()
                     preview.addInput(input)
                     CameraQuality.apply(to: preview, camera: camera)
                     preview.commitConfiguration()
                     preview.startRunning()
-                    if !preview.isRunning { problem = "摄像头未能启动。" }
+                    if !preview.isRunning { problem = "The camera could not start." }
                 } catch { problem = error.localizedDescription }
                 let errorMessage = problem
                 DispatchQueue.main.async {
                     let alert = NSAlert()
-                    alert.messageText = errorMessage == nil ? "调整广角 · 人物居中已关闭" : "无法预览"
-                    alert.informativeText = errorMessage ?? "打开菜单栏绿色相机图标，将鼠标移到系统预览上，把缩放调到最小。此处只预览，不会录音或保存视频。"
+                    alert.messageText = errorMessage == nil ? "Adjust Framing · Center Stage Off" : "Preview Unavailable"
+                    alert.informativeText = errorMessage ?? "Click the green camera icon in the menu bar. Hover over the video preview and zoom out for the widest view. This preview does not record audio or video."
                     if errorMessage == nil {
                         let view = NSView(frame: NSRect(x: 0, y: 0, width: 480, height: 270))
                         let layer = previewLayer
@@ -126,7 +126,7 @@ final class Recorder: NSObject, ObservableObject, @unchecked Sendable {
                         view.wantsLayer = true
                         alert.accessoryView = view
                     }
-                    alert.addButton(withTitle: "完成")
+                    alert.addButton(withTitle: "Done")
                     NSApp.activate(ignoringOtherApps: true)
                     alert.runModal()
                     self.queue.async {
@@ -475,7 +475,7 @@ struct Panel: View {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 2) { copied = false }
                 }.disabled(server.controlURL == nil && server.localURL == nil)
                 Spacer()
-                Button("调整广角", action: model.adjustFraming).disabled(model.busy || model.recording)
+                Button("Adjust Framing", action: model.adjustFraming).disabled(model.busy || model.recording)
             }
         }.padding(20).frame(width: 390)
     }
