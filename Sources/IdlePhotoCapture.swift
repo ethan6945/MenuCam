@@ -23,7 +23,6 @@ final class IdlePhotoCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDele
                 guard let camera = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .unspecified) ?? AVCaptureDevice.default(for: .video) else { throw Self.error("No camera found") }
                 self.camera = camera
                 self.session.beginConfiguration()
-                self.session.sessionPreset = self.session.canSetSessionPreset(.hd1280x720) ? .hd1280x720 : .high
                 do {
                     let input = try AVCaptureDeviceInput(device: camera)
                     guard self.session.canAddInput(input) else { throw Self.error("The camera is in use by another app") }
@@ -33,6 +32,7 @@ final class IdlePhotoCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDele
                     self.output.setSampleBufferDelegate(self, queue: self.queue)
                     guard self.session.canAddOutput(self.output) else { throw Self.error("Unable to create photo output") }
                     self.session.addOutput(self.output)
+                    CameraQuality.apply(to: self.session, camera: camera)
                     self.session.commitConfiguration()
                 } catch { self.session.commitConfiguration(); throw error }
                 self.session.startRunning()

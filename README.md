@@ -1,14 +1,18 @@
-# MenuCam
+# MenuCam 1.6.1 · Menu bar edition
 
-A small macOS background camera recorder with English UI and private Tailscale web control.
+Control a Mac camera from an authorized browser on your Tailscale network. The menu bar panel includes links for Tailscale and local access on this Mac.
 
-**[Download the latest Mac app](https://github.com/ethan6945/MenuCam/releases/latest)** · Apple Silicon · macOS 13+
+**[Download MenuCam 1.6.1](https://github.com/ethan6945/MenuCam/raw/refs/heads/main/MenuCam-1.6.1-macOS-arm64.zip)** · [SHA-256](SHA256SUMS.txt) · Apple Silicon · macOS 13+
+
+The app is ad-hoc signed and has not been notarized. To build from source with Xcode installed, run `zsh build.command` in the project folder.
+
+## What's new in 1.6.1
+
+- **Menu bar behavior.** The icon disappears when recording starts and stays hidden after saving. Open MenuCam again in Applications to bring back the icon and controls. This keeps the current session running. Choose **Quit** to exit. The macOS camera indicator remains active while the camera is in use.
+- **Framing.** MenuCam disables Center Stage and leaves focus to the camera. Before recording, click **调整广角** (Adjust framing) in the menu bar panel. In the macOS Video menu, hover over the preview and zoom out as far as available. Click **完成** (Done) to close the preview. Check framing before each take because macOS controls zoom.
+- **Video quality.** MenuCam prefers the highest pixel count from 720p through 3840 × 2160 at about 24–30 fps, with a fallback to system presets. The M4 MacBook Air's built-in camera is rated for 1080p video. The HEVC target at 1080p is about 12.4 Mbps, roughly twice the previous bitrate. Allow more disk space. Browser photos remain limited to 960 pixels on the long edge.
 
 ## Screenshots
-
-### Native control window
-
-Version 1.6 opens a compact window with Tailscale and localhost links, Copy Control Link and Quit. There is no menu bar/status icon. Closing the window keeps the authenticated server running; opening the app again restores the same window.
 
 ### Web control and first-device authorization
 
@@ -18,21 +22,21 @@ Version 1.6 opens a compact window with Tailscale and localhost links, Copy Cont
 
 <img src="docs/screenshots/web-saved.png" width="320" alt="Timer reset to zero with duration and Movies-relative save location">
 
-Web screenshots show the earlier control layout using demonstration data; version 1.6 also adds a small Quit button. No camera photos or access keys are shown.
+Web screenshots use demonstration data and contain no camera photos or access keys.
 
 ## Get started
 
-1. Download the ZIP, unzip it, and open `MenuCam.app`.
+1. Download the ZIP, unzip it, move `MenuCam.app` to Applications and open it.
 2. Allow camera access on the Mac; allow the microphone if you want audio.
 3. Connect the Mac and phone to the same Tailscale network.
-4. The launch window shows the Tailscale control address and a localhost address for this Mac.
-5. Select **Copy Control Link** and open that full link on your phone. Without Tailscale, it copies the localhost link for this Mac only.
+4. Click the MenuCam menu bar icon to see the control address.
+5. Choose **Copy Control Link** with Tailscale connected, and open that full link on your phone.
 6. If **Device Authorization** appears, paste the control link or access key and select **Authorize & Connect**.
 7. Bookmark the full link for next time; the browser remembers authorized access.
 
 ## How to use
 
-- **Open web control:** click the address in the Mac window.
+- **Open web control:** click the address in the Mac popover.
 - **Start recording:** select **Start Recording** on the web page.
 - **Stop from the web:** select **Stop & Save**.
 - **Stop from the Mac:** press a keyboard key while blackout mode is active.
@@ -43,7 +47,7 @@ Web screenshots show the earlier control layout using demonstration data; versio
 - **Find a saved video:** read **Saved to** below the timer; the default path starts at `Movies/MenuCam/`.
 - **Check the take length:** read **Duration** in the saved result; saving time is excluded.
 - **Start another take:** the main timer resets to `00:00:00` after saving.
-- **Quit the app:** select **Quit** in the Mac window or the small **Quit** button on the authenticated web page. Both save any active recording and restore settings before exiting. Reopen the Mac app to restart the server.
+- **Quit the app:** select **Quit** in the Mac panel or on the authenticated web page. This saves any active recording before exit.
 
 ## What happens during recording
 
@@ -51,7 +55,7 @@ Web screenshots show the earlier control layout using demonstration data; versio
 - Supported display brightness is set to zero and automatic brightness is turned off.
 - System audio output is muted and supported keyboard backlight is turned off.
 - Stopping restores the original display, audio and keyboard settings.
-- Closing the window or stopping a take keeps the web server online.
+- Closing the popover or stopping a take keeps the web server online.
 - Photos stay in memory only; they are not saved as photo files or browser storage.
 - Videos are saved locally as mirrored MOV files, with microphone audio when permitted.
 - Camera startup black frames are skipped; cold camera photos may take several seconds.
@@ -67,6 +71,48 @@ Web screenshots show the earlier control layout using demonstration data; versio
 - The server binds only to Tailscale IPv4 `utun` addresses and `127.0.0.1` (localhost), never ordinary LAN or wildcard interfaces. Both require the same persistent access key.
 - MenuCam does not configure port forwarding, Serve or Funnel. Keep the service inside the tailnet.
 - The app is ad-hoc signed, not notarized; macOS may require an explicit Open confirmation.
+
+## Build and test
+
+Xcode Command Line Tools are required to build. No third-party packages or telemetry.
+
+```sh
+./build.command
+./start.command
+./verify.command
+```
+
+Optional checks:
+
+```sh
+./verify.command --hardware
+./verify.command --blackout
+```
+
+Default tests use synthetic video/audio and separate test ports; Tailscale must be connected. They do not use the camera. `--hardware` briefly changes and restores actual brightness/audio settings. `--blackout` briefly covers the displays and tests keyboard recovery.
+
+Validation includes authenticated HTTP/photo tests, mobile browser flows, real idle-camera capture, startup readiness, and four consecutive photos during one uninterrupted synthetic recording. The local workflow was accepted by the owner; individual hardware and OS combinations may behave differently.
+
+## Settings and recovery
+
+- Default recording folder: `~/Movies/MenuCam`; existing folder preferences are respected.
+- Access key: `~/Library/Application Support/MenuCam/remote-key`, generated locally with file permissions `0600`.
+- After a crash or force-quit, relaunch MenuCam to retry restoration from its local recovery journal.
+- Brightness controls use private macOS interfaces; third-party displays may not support hardware dimming.
+- System-reserved keys remain under macOS control; OS-owned dialogs follow system language settings.
+- If the room is lit mainly by the screen, dimming it also makes the camera scene genuinely darker.
+
+## HTTP API
+
+All endpoints require `Authorization: Bearer <key>` and empty request bodies. Responses use `Cache-Control: no-store`; cross-origin requests are denied.
+
+| Endpoint | Method | Purpose |
+| --- | --- | --- |
+| `/api/status` | GET | Read state and elapsed time |
+| `/api/start` | POST | Start a take |
+| `/api/stop` | POST | Stop and save |
+| `/api/snapshot` | GET | Get one current JPEG, during recording or idle |
+| `/api/quit` | POST | Save any active take and quit MenuCam |
 
 ## Support
 
