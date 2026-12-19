@@ -34,6 +34,7 @@ final class AdaptiveWriter: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
     /// mirror image of what the camera saw. On by default for every take; it is
     /// applied in the frame pipeline, so it also covers the pass-through path.
     var mirror = true
+    private(set) var resolution = ""
     var onStart: ((URL) -> Void)?
     var onFinish: ((URL, Error?) -> Void)?
     private var snapshot: (id: UUID, completion: (Result<Data, Error>) -> Void)?
@@ -220,26 +221,17 @@ final class AdaptiveWriter: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
 
     private func prepare(source: CVPixelBuffer, file: URL, timestamp: CMTime) throws {
         let width = CVPixelBufferGetWidth(source)
+        resolution = "\(width) × \(CVPixelBufferGetHeight(source))"
         let height = CVPixelBufferGetHeight(source)
         let writer = try AVAssetWriter(outputURL: file, fileType: .mov)
         writer.movieFragmentInterval = CMTime(seconds: 10, preferredTimescale: 600)
-        // HEVC (hardware-accelerated on Apple Silicon) reaches the same visual
-        // quality as H.264 at roughly 60% of the bitrate, so files stay small.
-        // Machines without HEVC automatically fall back to H.264.
-        //
-        // Bitrate: 3 bits per pixel per second (~6.2 Mbps at 1080p30). Measured
-        // against Ethan's own footage this is already near-transparent for
-        // indoor, low-motion scenes: re-encoding the same clip at 12.4 Mbps
-        // moved SSIM only 0.9961 -> 0.9973 while doubling the file (30 -> 58 MB
-        // for 42 s). Higher settings buy headroom for fast motion / tiny text /
-        // noisy dark scenes, not everyday picture quality — so this stays the
-        // space-saving setting. 6 = high-quality, 3 = what we ship.
+        // Allow extra detail for motion and low-light scenes (12.4 Mbps HEVC at 1080p).
         let hevc: [String: Any] = [
             AVVideoCodecKey: AVVideoCodecType.hevc,
             AVVideoWidthKey: width,
             AVVideoHeightKey: height,
             AVVideoCompressionPropertiesKey: [
-                AVVideoAverageBitRateKey: max(2_200_000, width * height * 3),
+                AVVideoAverageBitRateKey: max(2_200_000, width * height * 6),
                 AVVideoMaxKeyFrameIntervalKey: 60
             ]
         ]
@@ -248,7 +240,7 @@ final class AdaptiveWriter: NSObject, AVCaptureVideoDataOutputSampleBufferDelega
             AVVideoWidthKey: width,
             AVVideoHeightKey: height,
             AVVideoCompressionPropertiesKey: [
-                AVVideoAverageBitRateKey: max(3_000_000, width * height * 5),
+                AVVideoAverageBitRateKey: max(3_000_000, width * height * 10),
                 AVVideoMaxKeyFrameIntervalKey: 60
             ]
         ]

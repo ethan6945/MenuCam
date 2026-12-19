@@ -11,12 +11,11 @@ final class Recorder: NSObject, ObservableObject, @unchecked Sendable {
     @Published var elapsed = 0
     @Published var message = ""
     @Published var folder: URL
-    @Published var quality: String { didSet { UserDefaults.standard.set(quality, forKey: "quality") } }
+    private(set) var resolution = ""
     @Published var iconName: String { didSet {
         UserDefaults.standard.set(iconName, forKey: "iconName")
         onChange?()
     } }
-    @Published var cameraNote = ""
     @Published var audioActive = false
     @Published var lastFile: URL?
     func menuImage() -> NSImage? {
@@ -35,15 +34,12 @@ final class Recorder: NSObject, ObservableObject, @unchecked Sendable {
     private lazy var audio = AudioCapture(queue: queue)
     private lazy var adaptiveWriter: AdaptiveWriter = {
         let writer = AdaptiveWriter(queue: queue)
-        writer.onStart = { [weak self] url in self?.didStart(url) }
+        writer.onStart = { [weak self] url in self?.didStart(url, resolution: self?.adaptiveWriter.resolution ?? "") }
         writer.onFinish = { [weak self] url, error in self?.didFinish(url, error: error) }
         return writer
     }()
     private var activeCamera: AVCaptureDevice?
-    private var previousFocus: AVCaptureDevice.FocusMode?
     private var previousExposure: AVCaptureDevice.ExposureMode?
-    private var focusObservation: NSKeyValueObservation?
-    private var focusFallback: DispatchWorkItem?
     private var takeHasAudio = false
     private var takeAudioProblem: String?
     private var timer: Timer?
@@ -52,14 +48,17 @@ final class Recorder: NSObject, ObservableObject, @unchecked Sendable {
     private var holdsAssertion = false
     private var observers: [NSObjectProtocol] = []
     var onChange: (() -> Void)?
+    var onRecordingStarted: (() -> Void)?
     var onFinished: (() -> Void)?
 
     override init() {
         let defaults = UserDefaults.standard
         folder = defaults.url(forKey: "folder") ?? FileManager.default.urls(for: .moviesDirectory, in: .userDomainMask)[0].appendingPathComponent("MenuCam", isDirectory: true)
-        quality = "1080p"
         iconName = "link"
         super.init()
+        // App-scoped control must be acquired before changing the enabled flag.
+        AVCaptureDevice.centerStageControlMode = .app
+        AVCaptureDevice.isCenterStageEnabled = false
         quietNote = [quiet.restore(), blackout.recover()].filter { !$0.isEmpty }.joined(separator: " · ")
         blackout.onStop = { [weak self] in self?.stop() }
         observers.append(NotificationCenter.default.addObserver(forName: .AVCaptureSessionRuntimeError, object: session, queue: .main) { [weak self] note in
@@ -88,6 +87,53 @@ final class Recorder: NSObject, ObservableObject, @unchecked Sendable {
         if panel.runModal() == .OK, let selected = panel.url {
             folder = selected
             UserDefaults.standard.set(selected, forKey: "folder")
+        }
+    }
+
+    func adjustFraming() {
+        guard !busy && !recording else { return }
+        busy = true
+        phase = "Adjusting framing"
+        AVCaptureDevice.requestAccess(for: .video) { granted in
+            self.queue.async {
+                let preview = AVCaptureSession()
+                let previewLayer = DispatchQueue.main.sync { AVCaptureVideoPreviewLayer(session: preview) }
+                var problem: String?
+                do {
+                    guard granted, let camera = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .unspecified)
+                    else { throw NSError(domain: "MenuCam", code: 7, userInfo: [NSLocalizedDescriptionKey: "请检查内置摄像头和相机访问权限。"]) }
+                    let input = try AVCaptureDeviceInput(device: camera)
+                    guard preview.canAddInput(input) else { throw NSError(domain: "MenuCam", code: 8, userInfo: [NSLocalizedDescriptionKey: "无法使用摄像头。"]) }
+                    preview.beginConfiguration()
+                    preview.addInput(input)
+                    CameraQuality.apply(to: preview, camera: camera)
+                    preview.commitConfiguration()
+                    preview.startRunning()
+                    if !preview.isRunning { problem = "摄像头未能启动。" }
+                } catch { problem = error.localizedDescription }
+                let errorMessage = problem
+                DispatchQueue.main.async {
+                    let alert = NSAlert()
+                    alert.messageText = errorMessage == nil ? "调整广角 · 人物居中已关闭" : "无法预览"
+                    alert.informativeText = errorMessage ?? "打开菜单栏绿色相机图标，将鼠标移到系统预览上，把缩放调到最小。此处只预览，不会录音或保存视频。"
+                    if errorMessage == nil {
+                        let view = NSView(frame: NSRect(x: 0, y: 0, width: 480, height: 270))
+                        let layer = previewLayer
+                        layer.videoGravity = .resizeAspect
+                        layer.frame = view.bounds
+                        view.layer = layer
+                        view.wantsLayer = true
+                        alert.accessoryView = view
+                    }
+                    alert.addButton(withTitle: "完成")
+                    NSApp.activate(ignoringOtherApps: true)
+                    alert.runModal()
+                    self.queue.async {
+                        preview.stopRunning()
+                        DispatchQueue.main.async { self.busy = false; self.phase = "Idle"; self.onChange?() }
+                    }
+                }
+            }
         }
     }
 
@@ -126,7 +172,6 @@ final class Recorder: NSObject, ObservableObject, @unchecked Sendable {
 
     private func configure(audioAllowed: Bool) {
         let destination = folder
-        let selectedQuality = quality
         queue.async {
             do {
                 try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
@@ -178,19 +223,13 @@ final class Recorder: NSObject, ObservableObject, @unchecked Sendable {
                     throw NSError(domain: "MenuCam", code: 3, userInfo: [NSLocalizedDescriptionKey: "Camera unavailable. Close other apps using it."])
                 }
                 self.session.addInput(input)
-                var preset: AVCaptureSession.Preset = selectedQuality == "720p" ? .hd1280x720 : .hd1920x1080
-                if !self.session.canSetSessionPreset(preset) { preset = .hd1280x720 }
-                guard self.session.canSetSessionPreset(preset) else {
-                    self.session.commitConfiguration()
-                    throw NSError(domain: "MenuCam", code: 4, userInfo: [NSLocalizedDescriptionKey: "This camera does not support 720p or higher."])
-                }
-                self.session.sessionPreset = preset
                 self.session.outputs.forEach { self.session.removeOutput($0) }
                 guard self.session.canAddOutput(self.adaptiveWriter.captureOutput) else {
                     self.session.commitConfiguration()
                     throw NSError(domain: "MenuCam", code: 5, userInfo: [NSLocalizedDescriptionKey: "Unable to create recording output."])
                 }
                 self.session.addOutput(self.adaptiveWriter.captureOutput)
+                CameraQuality.apply(to: self.session, camera: camera)
                 self.session.commitConfiguration()
                 self.configureCamera(camera)
                 self.session.startRunning()
@@ -223,10 +262,11 @@ final class Recorder: NSObject, ObservableObject, @unchecked Sendable {
         }
     }
 
-    private func didStart(_ fileURL: URL) {
+    private func didStart(_ fileURL: URL, resolution: String) {
         DispatchQueue.main.async {
             self.busy = false
             self.recording = true
+            self.resolution = resolution
             self.phase = "Recording"
             self.elapsed = 0
             self.audioActive = self.takeHasAudio
@@ -248,6 +288,7 @@ final class Recorder: NSObject, ObservableObject, @unchecked Sendable {
                     self.audioActive = false
                 }
             }
+            self.onRecordingStarted?()
             self.holdsAssertion = IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleSystemSleep as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn), "MenuCam is recording" as CFString, &self.assertion) == kIOReturnSuccess
             self.timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
                 guard let self, let date = self.started else { return }
@@ -294,75 +335,21 @@ final class Recorder: NSObject, ObservableObject, @unchecked Sendable {
         }
     }
 
-    // macOS exposes no lens-position or focus-range controls, so the closest
-    // honest behaviour is: one autofocus pass, then hold that focus steady.
     private func configureCamera(_ camera: AVCaptureDevice) {
+        guard camera.isExposureModeSupported(.continuousAutoExposure),
+              (try? camera.lockForConfiguration()) != nil else { return }
+        defer { camera.unlockForConfiguration() }
         activeCamera = camera
-        var note = ""
-        do {
-            try camera.lockForConfiguration()
-            defer { camera.unlockForConfiguration() }
-            if camera.isExposureModeSupported(.continuousAutoExposure) {
-                previousExposure = camera.exposureMode
-                camera.exposureMode = .continuousAutoExposure
-            }
-            if camera.isFocusModeSupported(.locked) && camera.isFocusModeSupported(.autoFocus) {
-                previousFocus = camera.focusMode
-                camera.focusMode = .autoFocus
-                focusObservation = camera.observe(\.isAdjustingFocus, options: [.new]) { [weak self] device, _ in
-                    guard let self, !device.isAdjustingFocus else { return }
-                    self.lockFocus(device, note: "Focus: locked after one autofocus pass.")
-                }
-                let fallback = DispatchWorkItem { [weak self] in
-                    self?.lockFocus(camera, note: "Focus: current focus locked.")
-                }
-                focusFallback = fallback
-                queue.asyncAfter(deadline: .now() + 6, execute: fallback)
-                note = "Focus: autofocusing, then locking."
-            } else if camera.isFocusModeSupported(.locked) {
-                previousFocus = camera.focusMode
-                camera.focusMode = .locked
-                note = "Focus: single autofocus unsupported; current focus locked."
-            } else if camera.isFocusModeSupported(.continuousAutoFocus) {
-                note = "Focus: hardware autofocus."
-            } else {
-                note = "Focus: fixed-focus camera."
-            }
-            note += " Low light: gentle automatic lift in dark scenes, up to +1 EV."
-        } catch {
-            note = "Focus: using camera defaults. Low-light enhancement remains available."
-        }
-        let result = note
-        DispatchQueue.main.async { self.cameraNote = result }
-    }
-
-    private func lockFocus(_ camera: AVCaptureDevice, note: String) {
-        guard activeCamera === camera else { return }
-        focusFallback?.cancel()
-        focusFallback = nil
-        focusObservation = nil
-        guard camera.focusMode != .locked else {
-            DispatchQueue.main.async { self.cameraNote = note }
-            return
-        }
-        do {
-            try camera.lockForConfiguration()
-            if camera.isFocusModeSupported(.locked) { camera.focusMode = .locked }
-            camera.unlockForConfiguration()
-            DispatchQueue.main.async { self.cameraNote = note }
-        } catch { /* Device may have been unplugged. */ }
+        previousExposure = camera.exposureMode
+        camera.exposureMode = .continuousAutoExposure
     }
 
     private func restoreCamera() {
-        focusFallback?.cancel()
-        focusFallback = nil
-        focusObservation = nil
-        defer { activeCamera = nil; previousFocus = nil; previousExposure = nil }
+        defer { activeCamera = nil; previousExposure = nil }
         guard let camera = activeCamera else { return }
         do {
             try camera.lockForConfiguration()
             defer { camera.unlockForConfiguration() }
-            if let focus = previousFocus, camera.isFocusModeSupported(focus) { camera.focusMode = focus }
             if let exposure = previousExposure, camera.isExposureModeSupported(exposure) { camera.exposureMode = exposure }
         } catch { /* Device may have been unplugged. */ }
     }
@@ -466,6 +453,8 @@ struct Panel: View {
                 .accessibilityHidden(true)
             RemoteFooter(server: model.remote)
             Spacer(minLength: 0)
+            Button("调整广角", action: model.adjustFraming)
+                .disabled(model.busy || model.recording).buttonStyle(.borderless).font(.system(size: 11))
             Button("Quit", action: quit).buttonStyle(.borderless).font(.system(size: 11))
         }.padding(10).frame(width: 250).fixedSize(horizontal: false, vertical: true)
     }
@@ -491,6 +480,7 @@ struct RemoteFooter: View {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    static let reopenRequest = Notification.Name("local.junxian.MenuCam.showPanel")
     let model = Recorder()
     var item: NSStatusItem!
     let popover = NSPopover()
@@ -518,6 +508,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panelController = controller
         popover.contentViewController = controller
         model.onChange = { [weak self] in self?.updateIcon() }
+        // Hide only on the start event. Status updates and stop must preserve
+        // the user's choice to reopen the panel during an active take.
+        model.onRecordingStarted = { [weak self] in
+            guard let self else { return }
+            self.popover.performClose(nil)
+            self.item.isVisible = false
+        }
+        DistributedNotificationCenter.default().addObserver(
+            self, selector: #selector(reopenFromCopy(_:)), name: Self.reopenRequest, object: nil)
         model.onFinished = { [weak self] in
             if self?.waitingToQuit == true { NSApp.reply(toApplicationShouldTerminate: true) }
         }
@@ -537,13 +536,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .debounce(for: .milliseconds(10), scheduler: RunLoop.main)
             .sink { [weak self] in self?.resizePanel() }
         model.startRemote()
+        showPanel()
+    }
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showPanel()
+        return false
+    }
+    @objc private func reopenFromCopy(_ notification: Notification) { showPanel() }
+    private func showPanel() {
+        guard let item else { return }
+        item.isVisible = true
         updateIcon()
-        toggle()
+        // Allow AppKit to attach the restored status button to its window.
+        DispatchQueue.main.async {
+            guard item.isVisible, !self.popover.isShown else { return }
+            self.toggle()
+        }
     }
     func updateIcon() {
         item.button?.image = model.menuImage()
         item.button?.contentTintColor = model.recording ? .systemRed : nil
-        item.button?.toolTip = "MenuCam · \(model.phase)"
+        item.button?.toolTip = "MenuCam · \(model.phase)" + (model.recording ? " · \(model.resolution)" : "")
     }
     private func resizePanel() {
         let size = panelSize()
@@ -589,6 +602,8 @@ struct MenuCamApp {
         // Check before constructing Recorder: a second copy must not restore the active take's journal.
         let identifier = Bundle.main.bundleIdentifier ?? "local.junxian.MenuCam"
         if let existing = NSRunningApplication.runningApplications(withBundleIdentifier: identifier).first(where: { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }) {
+            DistributedNotificationCenter.default().postNotificationName(
+                AppDelegate.reopenRequest, object: nil, userInfo: nil, deliverImmediately: true)
             existing.activate(options: [.activateIgnoringOtherApps])
             return
         }

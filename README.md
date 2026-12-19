@@ -1,14 +1,18 @@
-# MenuCam
+# MenuCam 1.5.13 · Menu bar edition
 
-A small macOS menu bar camera recorder with English UI and private Tailscale web control.
+Control a Mac camera from an authorized browser on your Tailscale network. This edition continues the 1.5.12 menu bar interface. The 1.6 development branch uses a separate window.
 
-**[Download the latest Mac app](https://github.com/ethan6945/MenuCam/releases/latest)** · Apple Silicon · macOS 13+
+**[Download MenuCam 1.5.13](https://github.com/ethan6945/MenuCam/raw/refs/heads/menubar/1.5.13/MenuCam-1.5.13-macOS-arm64.zip)** · [SHA-256](SHA256SUMS.txt) · Apple Silicon · macOS 13+
+
+The app is ad-hoc signed and has not been notarized. To build from source with Xcode installed, run `zsh build.command` in the project folder.
+
+## What's new in 1.5.13
+
+- **Menu bar behavior.** The icon disappears when recording starts and stays hidden after saving. Open MenuCam again in Applications to bring back the icon and controls. This keeps the current session running. Choose **Quit** to exit. The macOS camera indicator remains active while the camera is in use.
+- **Framing.** MenuCam disables Center Stage and leaves focus to the camera. Before recording, click **调整广角** (Adjust framing) in the menu bar panel. In the macOS Video menu, hover over the preview and zoom out as far as available. Click **完成** (Done) to close the preview. Check framing before each take because macOS controls zoom.
+- **Video quality.** MenuCam prefers the highest pixel count from 720p through 3840 × 2160 at about 24–30 fps, with a fallback to system presets. The M4 MacBook Air's built-in camera is rated for 1080p video. The HEVC target at 1080p is about 12.4 Mbps, roughly twice the previous bitrate. Allow more disk space. Browser photos remain limited to 960 pixels on the long edge.
 
 ## Screenshots
-
-### Mac menu bar
-
-<img src="docs/screenshots/menu-bar.png" width="704" alt="Current MenuCam menu bar icon and compact control-link popover">
 
 ### Web control and first-device authorization
 
@@ -18,11 +22,11 @@ A small macOS menu bar camera recorder with English UI and private Tailscale web
 
 <img src="docs/screenshots/web-saved.png" width="320" alt="Timer reset to zero with duration and Movies-relative save location">
 
-The menu bar image is the current Mac app screenshot. Web screenshots use demonstration data; no camera photos or access keys are shown.
+Web screenshots use demonstration data and contain no camera photos or access keys.
 
 ## Get started
 
-1. Download the ZIP, unzip it, and open `MenuCam.app`.
+1. Download the ZIP, unzip it, move `MenuCam.app` to Applications and open it.
 2. Allow camera access on the Mac; allow the microphone if you want audio.
 3. Connect the Mac and phone to the same Tailscale network.
 4. Click the MenuCam menu bar icon to see the control address.
