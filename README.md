@@ -2,11 +2,7 @@
 
 Record video on your Mac from your phone over Tailscale.
 
-**[Download MenuCam 1.6.2](https://github.com/ethan6945/MenuCam/releases/download/v1.6.2/MenuCam-1.6.2-macOS-arm64.zip)** · [SHA-256](https://github.com/ethan6945/MenuCam/releases/download/v1.6.2/SHA256SUMS.txt) · Apple Silicon · macOS 13+
-
-<p align="center">
-  <img src="docs/screenshots/menu-bar.png" width="430" alt="MenuCam menu bar panel with example addresses and the Copy Control Link button">
-</p>
+**[Download MenuCam 1.6.2](https://github.com/ethan6945/MenuCam/raw/refs/heads/main/MenuCam-1.6.2-macOS-arm64.zip)** · [SHA-256](https://github.com/ethan6945/MenuCam/raw/refs/heads/main/SHA256SUMS.txt) · Apple Silicon · macOS 13+
 
 <p align="center">
   <img src="docs/screenshots/web-authorization.png" width="30%" alt="Authorize a device">
