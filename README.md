@@ -13,9 +13,10 @@ Record video on your Mac from your phone over Tailscale.
 ## Quick start
 
 1. Unzip MenuCam, move it to Applications, and open it. Allow camera access and, optionally, microphone access.
-2. Connect both devices to the same Tailscale network. In the menu bar panel, click **Copy Control Link** and open it on your phone. Keep the link private.
-3. Tap **Start Recording**. The Mac screen goes black and the menu bar icon disappears.
-4. Tap **Stop & Save** or press a key on your Mac. Videos are saved to `~/Movies/MenuCam/` by default.
+2. **First-time setup:** Connect both devices to the same Tailscale network. On your Mac, open MenuCam from the menu bar, right-click the **Tailscale** address, and choose **Copy Link**. You can also click **Copy Control Link**.
+3. Open the full link on your phone. If **Device Authorization** appears, paste the link and tap **Authorize & Connect**. Keep the link private.
+4. Tap **Start Recording**. The Mac screen goes black and the menu bar icon disappears.
+5. Tap **Stop & Save** or press a key on your Mac. Videos are saved to `~/Movies/MenuCam/` by default.
 
 Reopen MenuCam to restore the menu bar icon. Choose **Quit** to exit.
 
