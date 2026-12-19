@@ -2,9 +2,9 @@
 
 Control a Mac camera from an authorized browser on your Tailscale network. The menu bar panel includes links for Tailscale and local access on this Mac.
 
-**[Download MenuCam 1.6.1](https://github.com/ethan6945/MenuCam/raw/refs/heads/main/MenuCam-1.6.1-macOS-arm64.zip)** · [SHA-256](SHA256SUMS.txt) · Apple Silicon · macOS 13+
+**[Download MenuCam 1.6.1](https://github.com/ethan6945/MenuCam/releases/download/v1.6.1/MenuCam-1.6.1-macOS-arm64.zip)** · [SHA-256](https://github.com/ethan6945/MenuCam/releases/download/v1.6.1/SHA256SUMS.txt) · Apple Silicon · macOS 13+
 
-The app is ad-hoc signed and has not been notarized. To build from source with Xcode installed, run `zsh build.command` in the project folder.
+The app is signed with an ad hoc signature and has not been notarized. To build from source with Xcode installed, run `zsh build.command` in the project folder.
 
 ## What's new in 1.6.1
 
@@ -14,33 +14,33 @@ The app is ad-hoc signed and has not been notarized. To build from source with X
 
 ## Screenshots
 
-### Web control and first-device authorization
+### Web controls and first-time device authorization
 
 <img src="docs/screenshots/web-control.png" width="320" alt="English recording controls with live timer"> <img src="docs/screenshots/web-authorization.png" width="320" alt="English device authorization page">
 
 ### After saving
 
-<img src="docs/screenshots/web-saved.png" width="320" alt="Timer reset to zero with duration and Movies-relative save location">
+<img src="docs/screenshots/web-saved.png" width="320" alt="Timer reset to zero with duration and save location relative to the Movies folder">
 
 Web screenshots use demonstration data and contain no camera photos or access keys.
 
 ## Get started
 
 1. Download the ZIP, unzip it, move `MenuCam.app` to Applications and open it.
-2. Allow camera access on the Mac; allow the microphone if you want audio.
+2. Allow camera access on your Mac. For audio, also allow microphone access.
 3. Connect the Mac and phone to the same Tailscale network.
 4. Click the MenuCam menu bar icon to see the control address.
-5. Choose **Copy Control Link** with Tailscale connected, and open that full link on your phone.
+5. Once the **Tailscale** address appears, click **Copy Control Link** and open the full link on your phone.
 6. If **Device Authorization** appears, paste the control link or access key and select **Authorize & Connect**.
 7. Bookmark the full link for next time; the browser remembers authorized access.
 
 ## How to use
 
-- **Open web control:** click the address in the Mac popover.
+- **Open web control:** click the **This Mac** link in the menu bar panel for local access.
 - **Start recording:** select **Start Recording** on the web page.
 - **Stop from the web:** select **Stop & Save**.
-- **Stop from the Mac:** press a keyboard key while blackout mode is active.
-- **Take a current photo:** quickly tap the web timer three times, with less than 450 ms between taps.
+- **Stop from the Mac:** press a key while blackout mode is active.
+- **Take a snapshot:** quickly tap the web timer three times, with less than 450 ms between taps.
 - **Hide the photo:** tap the image once to clear it and show the timer again.
 - **Take a photo while recording:** the existing video stream supplies the image; recording and timing continue uninterrupted.
 - **Take a photo while idle:** the camera opens briefly for one photo, then closes; no recording or blackout starts.
@@ -52,25 +52,25 @@ Web screenshots use demonstration data and contain no camera photos or access ke
 ## What happens during recording
 
 - Black windows cover the Mac screens.
-- Supported display brightness is set to zero and automatic brightness is turned off.
-- System audio output is muted and supported keyboard backlight is turned off.
+- On supported displays, MenuCam sets brightness to zero and turns off automatic brightness.
+- MenuCam mutes system audio and turns off the keyboard backlight where supported.
 - Stopping restores the original display, audio and keyboard settings.
 - Closing the popover or stopping a take keeps the web server online.
-- Photos stay in memory only; they are not saved as photo files or browser storage.
+- MenuCam keeps photos in memory without saving them to disk or browser storage.
 - Videos are saved locally as mirrored MOV files, with microphone audio when permitted.
-- Camera startup black frames are skipped; cold camera photos may take several seconds.
-- Browser tabs, bookmarks and phone home-screen shortcuts use the App's logo.
+- MenuCam skips black frames at startup. The first photo may take a few seconds if the camera is idle.
+- Browser tabs, bookmarks and phone home-screen shortcuts use the app’s logo.
 - Only one MenuCam instance runs, avoiding competing web servers.
 
 ## Requirements and access
 
 - Apple Silicon Mac, macOS 13+, with a camera.
 - Tailscale on both devices; allow TCP **8765** to the Mac in the tailnet ACLs.
-- Both this Mac and the phone use the same Tailscale address.
+- For remote access, open the Mac’s Tailscale link on your phone. The **This Mac** link works only on the Mac running MenuCam.
 - Full control links contain `#key=...`; treat them like passwords.
 - The server binds only to Tailscale IPv4 `utun` addresses and `127.0.0.1` (localhost), never ordinary LAN or wildcard interfaces. Both require the same persistent access key.
 - MenuCam does not configure port forwarding, Serve or Funnel. Keep the service inside the tailnet.
-- The app is ad-hoc signed, not notarized; macOS may require an explicit Open confirmation.
+- macOS may ask you to confirm before opening MenuCam.
 
 ## Build and test
 
@@ -91,7 +91,7 @@ Optional checks:
 
 Default tests use synthetic video/audio and separate test ports; Tailscale must be connected. They do not use the camera. `--hardware` briefly changes and restores actual brightness/audio settings. `--blackout` briefly covers the displays and tests keyboard recovery.
 
-Validation includes authenticated HTTP/photo tests, mobile browser flows, real idle-camera capture, startup readiness, and four consecutive photos during one uninterrupted synthetic recording. The local workflow was accepted by the owner; individual hardware and OS combinations may behave differently.
+The default tests check camera startup readiness, authenticated web requests, and four consecutive snapshots during one uninterrupted synthetic recording.
 
 ## Settings and recovery
 
