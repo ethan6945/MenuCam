@@ -444,58 +444,39 @@ final class Recorder: NSObject, ObservableObject, @unchecked Sendable {
 }
 
 struct Panel: View {
-    @ObservedObject var server: RemoteServer
     @ObservedObject var model: Recorder
     var quit: () -> Void
-    @State private var copied = false
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 10) {
-                Image(systemName: "video.fill").font(.title2).foregroundStyle(.teal)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("MenuCam").font(.headline)
-                    Text(server.status).font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button("Quit", action: quit).buttonStyle(.borderless)
-                    .help("Save any active recording and quit MenuCam")
-            }
-            VStack(alignment: .leading, spacing: 10) {
-                addressRow("Tailscale", address: server.controlAddress, link: server.controlURL)
-                Divider()
-                addressRow("This Mac", address: server.localAddress, link: server.localURL)
-            }.padding(12).background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 10))
-            HStack {
-                Button(copied ? "Copied" : "Copy Control Link") {
-                    guard let link = server.controlURL ?? server.localURL else { return }
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(link.absoluteString, forType: .string)
-                    copied = true
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { copied = false }
-                }.disabled(server.controlURL == nil && server.localURL == nil)
-                Spacer()
-                Button("Adjust Framing", action: model.adjustFraming).disabled(model.busy || model.recording)
-            }
-        }.padding(20).frame(width: 390)
+        HStack(spacing: 8) {
+            Image(systemName: "link")
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            RemoteFooter(server: model.remote)
+            Spacer(minLength: 0)
+            Button("Framing", action: model.adjustFraming)
+                .disabled(model.busy || model.recording).buttonStyle(.borderless).font(.system(size: 11))
+            Button("Quit", action: quit).buttonStyle(.borderless).font(.system(size: 11))
+        }.padding(10).frame(width: 250).fixedSize(horizontal: false, vertical: true)
     }
-    @ViewBuilder private func addressRow(_ title: String, address: String?, link: URL?) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
-            if let address, let link {
+}
+
+struct RemoteFooter: View {
+    @ObservedObject var server: RemoteServer
+    var body: some View {
+        Group {
+            if let address = server.controlAddress ?? server.localAddress, let link = server.controlURL ?? server.localURL {
                 Button(address) { NSWorkspace.shared.open(link) }
-                    .buttonStyle(.plain).font(.system(size: 12, design: .monospaced))
-                    .textSelection(.enabled).help("Open authenticated web control")
+                    .buttonStyle(.plain)
+                    .help("Open remote control; right-click to copy the link")
                     .contextMenu {
-                        Button("Copy Link") {
+                        Button("Copy Control Link") {
                             NSPasteboard.general.clearContents()
                             NSPasteboard.general.setString(link.absoluteString, forType: .string)
                         }
                     }
-            } else {
-                Text("Waiting for connection…").font(.system(size: 12)).foregroundStyle(.secondary)
-            }
-        }
+            } else { Text(server.status) }
+        }.font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
     }
 }
 
@@ -520,8 +501,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         popover.animates = false
         // A plain AppKit container owns the popover size. SwiftUI only draws its content.
         let controller = NSViewController()
-        controller.view = NSView(frame: NSRect(x: 0, y: 0, width: 390, height: 280))
-        let hostingView = NSHostingView(rootView: Panel(server: model.remote, model: model, quit: { NSApp.terminate(nil) }))
+        controller.view = NSView(frame: NSRect(x: 0, y: 0, width: 250, height: 280))
+        let hostingView = NSHostingView(rootView: Panel(model: model, quit: { NSApp.terminate(nil) }))
         hostingView.frame = controller.view.bounds
         hostingView.autoresizingMask = [.width, .height]
         controller.view.addSubview(hostingView)
@@ -591,9 +572,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let available = (screen?.visibleFrame.height ?? 720) - 32
         // Measure unconstrained SwiftUI content, not the controller's already-sized view.
         // NSHostingController.fittingSize otherwise reports its current height after updates.
-        let measurement = NSHostingView(rootView: Panel(server: model.remote, model: model, quit: {}))
+        let measurement = NSHostingView(rootView: Panel(model: model, quit: {}))
         let measured = measurement.fittingSize.height
-        return NSSize(width: 390, height: min(ceil(measured > 0 ? measured : 280), available))
+        return NSSize(width: 250, height: min(ceil(measured > 0 ? measured : 280), available))
     }
     private func apply(size: NSSize) {
         popover.contentSize = size
