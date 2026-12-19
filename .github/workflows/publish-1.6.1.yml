@@ -18,7 +18,7 @@ jobs:
           commit=76c3e977f946ca9773fe02ede3e7dd2f5700cc74
           file=MenuCam-1.6.1-macOS-arm64.zip
           for asset in "$file" SHA256SUMS.txt; do
-            gh api -H "Accept: application/vnd.github.raw+json" "repos/$GH_REPO/contents/$asset?ref=$commit" > "$asset"
+            curl -fsSL "https://raw.githubusercontent.com/$GH_REPO/$commit/$asset" -o "$asset"
           done
           echo "fd01032a2107f3921ce6a3c373d0131a7444b492a087cde4ceb92c3add52748d  $file" | sha256sum -c -
           sha256sum -c SHA256SUMS.txt
